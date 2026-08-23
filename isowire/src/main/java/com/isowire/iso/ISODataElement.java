@@ -3,6 +3,7 @@ package com.isowire.iso;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 public class ISODataElement implements Cloneable, Serializable {
 
@@ -31,6 +32,10 @@ public class ISODataElement implements Cloneable, Serializable {
     public String getString(int fieldNumber) {
         Object value = fields.get(fieldNumber);
         return value != null ? value.toString() : null;
+    }
+
+    public Set<Integer> getFieldSet() {
+        return fields.keySet();
     }
 
     @Override
