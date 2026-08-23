@@ -115,24 +115,58 @@ public record ISOFieldConfig(
     }
 
     public static class Loader {
+        /**
+         * Default loader — loads iso8583-fields.yaml from classpath.
+         */
         public static Map<Integer, ISOFieldConfig> load() {
-            var configs = new HashMap<Integer, ISOFieldConfig>();
+            return load("iso8583-fields.yaml");
+        }
 
+        /**
+         * Load configuration from a classpath resource with the given name.
+         * This allows selecting a specific resource when multiple files exist on the classpath.
+         */
+        public static Map<Integer, ISOFieldConfig> load(String resourceName) {
+            try (InputStream inputStream = ISOFieldConfig.class.getClassLoader().getResourceAsStream(resourceName)) {
+                if (inputStream == null) {
+                    logger.warn("{} not found on classpath", resourceName);
+                    return new HashMap<>();
+                }
+                return loadFromStream(inputStream, "classpath:" + resourceName);
+            } catch (Exception e) {
+                logger.error("Error loading field configuration from classpath resource {}", resourceName, e);
+                return new HashMap<>();
+            }
+        }
+
+        /**
+         * Load configuration from a filesystem path. Path can be absolute or relative to working directory.
+         */
+        public static Map<Integer, ISOFieldConfig> loadFromFile(String filePath) {
+            try (InputStream inputStream = java.nio.file.Files.newInputStream(java.nio.file.Path.of(filePath))) {
+                return loadFromStream(inputStream, "file:" + filePath);
+            } catch (Exception e) {
+                logger.error("Error loading field configuration from file {}", filePath, e);
+                return new HashMap<>();
+            }
+        }
+
+        private static Map<Integer, ISOFieldConfig> loadFromStream(InputStream inputStream, String sourceDescription) {
+            var configs = new HashMap<Integer, ISOFieldConfig>();
             try {
                 var yaml = new Yaml();
-                var inputStream = ISOFieldConfig.class.getClassLoader().getResourceAsStream("iso8583-fields.yaml");
-
-                if (inputStream == null) {
-                    logger.warn("iso8583-fields.yaml not found, trying old format");
-                    return loadOldFormat();
-                }
-
                 @SuppressWarnings("unchecked")
                 var data = (Map<String, Object>) yaml.load(inputStream);
+
+                if (data == null) {
+                    logger.warn("No YAML content found in {}", sourceDescription);
+                    return configs;
+                }
+
                 var fieldsObj = data.get("fields");
 
                 if (!(fieldsObj instanceof List<?> fieldsList)) {
-                    logger.warn("No 'fields' list found in iso8583-fields.yaml");
+                    logger.warn("No 'fields' list found in {}", sourceDescription);
                     return configs;
                 }
 
@@ -234,19 +268,14 @@ public record ISOFieldConfig(
                     configs.put(config.getId(), config);
                 }
 
-                logger.info("Loaded {} field configurations from YAML", configs.size());
+                logger.info("Loaded {} field configurations from {}", configs.size(), sourceDescription);
 
             } catch (Exception e) {
-                logger.error("Error loading field configuration from YAML", e);
+                logger.error("Error loading field configuration from {}", sourceDescription, e);
                 return new HashMap<>();
             }
 
             return configs;
-        }
-
-        private static Map<Integer, ISOFieldConfig> loadOldFormat() {
-            // Fallback to old format if needed
-            return new HashMap<>();
         }
 
         private static ISOFieldPackager instantiatePackager(String className) {
