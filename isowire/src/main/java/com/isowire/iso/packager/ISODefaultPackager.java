@@ -2,7 +2,6 @@ package com.isowire.iso.packager;
 
 import com.isowire.iso.ISOMessage;
 import com.isowire.iso.ISOFieldConfig;
-import com.isowire.iso.packager.PackagerParseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -105,17 +104,22 @@ public class ISODefaultPackager implements ISOPackager {
                         unpackField(msg, buffer, i);
                     } catch (ISOException e) {
                         logger.error("Failed to unpack field {}: {}", i, e.getMessage());
-                        throw new PackagerParseException("Failed to unpack field " + i, e, msg, data);
+                        throw new ISOPackagerParseException("Failed to unpack field " + i, e, msg, data);
                     }
                 }
             }
 
             msg.recalculateMaxField();
+
+            if(buffer.hasRemaining()) {
+                throw new ISOPackagerParseException("Unexpected data remaining in buffer after parsing " , null, msg, data);
+            }
+
             return msg;
-        } catch (PackagerParseException e) {
+        } catch (ISOPackagerParseException e) {
             throw e;
         } catch (Exception e) {
-            throw new PackagerParseException("Error unpacking message", e, null, data);
+            throw new ISOPackagerParseException("Error unpacking message", e, null, data);
         }
     }
 

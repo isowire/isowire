@@ -1,5 +1,7 @@
 package com.isowire.iso;
 
+import com.isowire.iso.packager.ISOException;
+
 /**
  * Interface for processing ISO8583 requests in MyPosServer.
  * Implementations handle business logic for incoming messages.
@@ -22,7 +24,7 @@ public interface ISORequestListener {
      * @param partial partially-parsed ISOMessage (may be empty or null)
      * @param cause exception that describes the parse error
      */
-    default ISOMessage processError(String clientAddress, byte[] rawData, ISOMessage partial, Exception cause) {
+    default ISOMessage processError(String clientAddress, ISOException cause) {
         return null;
     }
 }

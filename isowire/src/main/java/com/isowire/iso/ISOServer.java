@@ -3,7 +3,9 @@ package com.isowire.iso;
 import com.isowire.iso.channel.ASCII4ISOChannel;
 import com.isowire.iso.channel.ISOServerChannel;
 import com.isowire.iso.packager.ISODefaultPackager;
-import com.isowire.iso.packager.PackagerParseException;
+import com.isowire.iso.packager.ISOException;
+import com.isowire.iso.packager.ISOMessageProcessException;
+import com.isowire.iso.packager.ISOPackagerParseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -804,9 +806,11 @@ public class ISOServer {
                                 && running.get()
                 ) {
 
+                    ISOMessage request = null;
+
                     try {
 
-                        ISOMessage request =
+                        request =
                                 channel.receive();
 
                         /*
@@ -871,13 +875,13 @@ public class ISOServer {
                             );
                         }
 
-                    } catch (PackagerParseException e) {
+                    } catch (ISOPackagerParseException e) {
 
                         /*
                          * Give the application an opportunity to
                          * generate a protocol-level error response.
                          */
-                        handlePackagerParseError(e);
+                        handleError(e);
 
                         /*
                          * A malformed message can leave the stream
@@ -889,28 +893,8 @@ public class ISOServer {
 
                     } catch (Exception e) {
 
-                        /*
-                         * Important:
-                         *
-                         * We intentionally catch Exception here rather
-                         * than SocketException / SocketTimeoutException /
-                         * IOException individually.
-                         *
-                         * The ISOServerChannel API owns the socket I/O
-                         * contract. If receive() does not declare those
-                         * checked exceptions, Java correctly rejects
-                         * individual checked-exception catch blocks.
-                         *
-                         * This also ensures a custom channel implementation
-                         * cannot terminate the server's accept loop.
-                         */
-                        if (!closed.get()) {
-
-                            logger.error(
-                                    "Error processing request from {}",
-                                    clientAddress,
-                                    e
-                            );
+                        if(request != null) {
+                            handleError(new ISOMessageProcessException("Failed to process message", e, request));
                         }
 
                         break;
@@ -943,12 +927,12 @@ public class ISOServer {
         /**
          * Handle a packager parsing error.
          */
-        private void handlePackagerParseError(
-                PackagerParseException exception
+        private void handleError(
+                ISOException exception
         ) {
 
             logger.warn(
-                    "ISO8583 parse error from {}: {}",
+                    "ISO8583 error from {}: {}",
                     clientAddress,
                     exception.getMessage()
             );
@@ -960,7 +944,7 @@ public class ISOServer {
 
                 logger.warn(
                         "No request listener configured to handle " +
-                                "parse error from {}",
+                                "error from {}",
                         clientAddress
                 );
 
@@ -971,10 +955,7 @@ public class ISOServer {
 
                 ISOMessage response =
                         listener.processError(
-                                clientAddress,
-                                exception.getRawData(),
-                                exception.getPartialMessage(),
-                                exception
+                                clientAddress, exception
                         );
 
                 if (response != null) {
@@ -982,7 +963,7 @@ public class ISOServer {
                     channel.send(response);
 
                     logger.debug(
-                            "Sent parse-error response to {}: MTI={}",
+                            "Sent error response to {}: MTI={}",
                             clientAddress,
                             response.getMTI()
                     );
@@ -990,7 +971,7 @@ public class ISOServer {
                 } else {
 
                     logger.warn(
-                            "No parse-error response generated " +
+                            "No error response generated " +
                                     "for {}",
                             clientAddress
                     );
@@ -999,7 +980,7 @@ public class ISOServer {
             } catch (Exception e) {
 
                 logger.error(
-                        "Listener threw while handling parse error " +
+                        "Listener threw while handling error " +
                                 "from {}",
                         clientAddress,
                         e
