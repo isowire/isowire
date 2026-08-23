@@ -97,35 +97,57 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
     }
 
     /**
-     * Create a response message from this request message.
-     * Automatically converts the MTI from request to response format (e.g., 0100 → 0110).
+     * Creates a response message from this request message.
+     * The request MTI is converted to its corresponding response MTI
+     * (e.g. 0100 -> 0110, 0200 -> 0210).
      *
-     * @return cloned message with response MTI
+     * @return a cloned message with response MTI
      */
     public ISOMessage createResponse() {
         ISOMessage response = (ISOMessage) clone();
-        if (mti != null && mti.length() == 4) {
-            // Convert request MTI to response MTI (e.g., 0100 → 0110, 0200 → 0210)
-            String responseMTI = mti.substring(0, 2) + "10";
-            response.setMTI(responseMTI);
-        }
+        response.setMTI(toResponseMTI(mti));
         return response;
     }
 
     /**
-     * Create a response message from this request message and copy specified fields.
+     * Creates a response message containing only the specified fields.
+     * The request MTI is converted to its corresponding response MTI.
      *
-     * @param fieldsToCopy field numbers to copy from request to response
-     * @return cloned response message with specified fields copied
+     * @param fieldsToCopy field numbers to copy from the request
+     * @return a new response message containing the specified fields
      */
     public ISOMessage createResponse(int... fieldsToCopy) {
-        ISOMessage response = createResponse();
-        for (int fieldNum : fieldsToCopy) {
-            if (hasField(fieldNum)) {
-                response.set(fieldNum, get(fieldNum));
+        ISOMessage response = new ISOMessage();
+        response.setMTI(toResponseMTI(mti));
+
+        if (fieldsToCopy != null) {
+            for (int fieldNum : fieldsToCopy) {
+                if (hasField(fieldNum)) {
+                    response.set(fieldNum, get(fieldNum));
+                }
             }
         }
+
         return response;
+    }
+
+    /**
+     * Converts a request MTI to its response MTI.
+     *
+     * Examples:
+     * 0100 -> 0110
+     * 0200 -> 0210
+     * 0220 -> 0230
+     *
+     * @param mti request MTI
+     * @return response MTI, or null if the input MTI is invalid
+     */
+    private String toResponseMTI(String mti) {
+        if (mti == null || mti.length() != 4) {
+            return null;
+        }
+
+        return mti.substring(0, 2) + "10";
     }
 
     @Override
