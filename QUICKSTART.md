@@ -6,44 +6,46 @@ IsoWire is a comprehensive ISO8583 framework for building financial transaction 
 
 ## Components
 
-- **ISOMessage**: ISO8583 message implementation with pack/unpack
-- **BaseISOChannel**: Communication channels (ASCII, Binary protocols)
-- **ISOServer**: ISO8583 server with virtual threads
-- **YAML Configuration**: Easy field configuration with 120+ pre-defined fields
-- **Field Packagers**: Support for fixed-length, LLCHAR, LLLCHAR fields with subfields
-- **Modern Java**: Built with Java 25 features (Records, Pattern Matching, Virtual Threads)
+- **ISOMessage**: ISO8583 message implementation with pack/unpack, cloning, and response generation helpers
+- **BaseISOChannel**: Communication channels (`ASCII4ISOChannel`, `Binary2ISOChannel`)
+- **ISOServer**: ISO8583 server with Java 21 virtual threads and request/error lifecycle
+- **YAML Configuration**: Easy field configuration with 120+ pre-defined fields and multiple loader strategies
+- **Field Packagers**: Support for fixed-length, variable length (`LCHAR`, `LLCHAR`, `LLLCHAR`, `LLLLLCHAR`), signed amount (`SIGNED_AMOUNT`), and subfields
+- **Modern Java**: Built with Java 21 LTS features (Records, Pattern Matching, Virtual Threads)
 
 ## Quick Start
 
 ### Prerequisites
 
-- Java 25 (GraalVM CE 25.0.2 recommended)
+- Java 21 (Java 21 LTS or GraalVM recommended)
 - Maven wrapper included (no Maven installation required)
 
 ### 1. Start the Server
 
 ```bash
-# Usage: start-server.sh [port] [channel]
+# Usage: start-server.sh [port] [threads] [channel]
 # Default: port 9999, channel ASCII4
 ./start-server.sh
 
 # Start on custom port with default channel
 ./start-server.sh 8888
 
-# Start with custom port and channel (e.g., ASCII4 or BINARY2)
-./start-server.sh 8888 ASCII4
+# Start with custom port, threads, and channel (e.g., ASCII4 or BINARY2)
+./start-server.sh 8888 20 ASCII4
 ```
 
 ### 2. Run Test Client
 
 ```bash
-./run-test-client.sh [host] [port]
-
-# Default: localhost:9999
+# Usage: run-test-client.sh [host] [port] [channel]
+# Default: localhost:9999, channel ASCII4
 ./run-test-client.sh
 
-# Custom: localhost:8888
+# Custom host and port
 ./run-test-client.sh localhost 8888
+
+# Custom host, port, and channel (ASCII4 or BINARY2)
+./run-test-client.sh localhost 8888 ASCII4
 ```
 
 ## Architecture
@@ -51,26 +53,40 @@ IsoWire is a comprehensive ISO8583 framework for building financial transaction 
 ### Package Structure
 
 ```
-example/                         # Example applications
-├── SampleIsoWireServerLauncher           # Server entry point
-└── SampleIsoWireClient               # Test client
+isowire-examples/
+└── com.isowire.example/
+    ├── SampleIsoWireServer             # Server entry point
+    ├── SampleIsoWireClient             # Client test application
+    └── SampleRequestListener           # Request listener implementation
 
-com.isowire.iso/            # Core ISO8583 framework
-├── ISOMessage                      # ISO8583 message
-├── ISOFieldConfig                 # Field configuration
-├── ISOServer                     # Server implementation
-├── ISORequestListener         # Request processing interface
-├── packagers/                  # Field packagers
-│   ├── ISOBasePackager
-│   ├── FixedFieldPackager
-│   ├── ISOVarFieldPackager       # LLVAR/LLLVAR support
-│   └── ISO87BinaryPackager
-└── channels/                   # Channel implementations
-    ├── BaseISOChannel
-    ├── ASCIIISOChannel
-    ├── Binary4ISOChannel
-    ├── TCPTransportChannel
-    └── ISOMessageLength encoders
+isowire/
+└── com.isowire.iso/                   # Core ISO8583 framework
+    ├── ISOMessage                      # ISO8583 message (extends ISODataElement)
+    ├── ISODataElement                  # Field data storage and getFieldSet()
+    ├── ISOFieldConfig                  # Field configuration & Loader (classpath/file)
+    ├── ISOServer                       # Server implementation (virtual threads)
+    ├── ISORequestListener              # Request and error processing interface
+    ├── ISOBitMap                       # Bitmap representation (primary/secondary)
+    ├── CHAR, NUMERIC, AMOUNT           # Fixed-length packagers
+    ├── SIGNED_AMOUNT                   # Signed amount packager (e.g. D10.50)
+    ├── LCHAR, LLCHAR, LLLCHAR, LLLLLCHAR # Variable-length packagers (1-5 digit prefixes)
+    ├── BITMAP, ASCII_BITMAP            # Bitmap packagers
+    ├── packager/                       # Packager framework & exceptions
+    │   ├── ISOPackager                 # Base packager interface
+    │   ├── ISODefaultPackager          # Default YAML-driven packager
+    │   ├── ISOFieldPackager            # Individual field packager interface
+    │   ├── ISOFixedValuePackager       # Base for fixed-length fields
+    │   ├── ISOBaseVariableLengthPackager # Base for variable-length fields
+    │   ├── ISOSubfieldPackager         # Composite subfield packager
+    │   ├── ISOException                # Base exception
+    │   ├── ISOPackagerParseException   # Parse exception (partial message & raw data)
+    │   └── ISOMessageProcessException  # Request processing exception
+    └── channel/                        # Transport & protocol channels
+        ├── BaseISOChannel              # Abstract channel base
+        ├── ASCII4ISOChannel            # 4-byte ASCII length header channel
+        ├── Binary2ISOChannel           # 2-byte binary length header channel
+        ├── TCPTransportChannel         # TCP socket transport
+        └── TransportChannel            # Transport interface
 ```
 
 ### YAML Field Configuration
@@ -87,13 +103,16 @@ fields:
 ```
 
 **Variable Length Field Configuration:**
+- LCHAR fields: `length: 9` (1-digit length indicator, max 9 characters)
 - LLCHAR fields: `length: 99` (2-digit length indicator, max 99 characters)
 - LLLCHAR fields: `length: 999` (3-digit length indicator, max 999 characters)
+- LLLLLCHAR fields: `length: 99999` (5-digit length indicator, max 99,999 characters)
 
 **Implicit Padding is Applied Automatically:**
 - **Numeric fields** (NUMERIC, AMOUNT): `"123"` → `"000123"` (left-zero padded)
+- **Signed Amount fields** (SIGNED_AMOUNT): `"D10.50"` → `"D00000001050"` (sign + left-zero padded cents)
 - **Alphanumeric fields** (CHAR): `"ABC"` → `"ABC   "` (right-space padded)
-- **Variable fields** (LLCHAR, LLLCHAR): No padding (length prefix only)
+- **Variable fields** (LCHAR, LLCHAR, LLLCHAR, LLLLLCHAR): No padding (length prefix only)
 
 ## Usage Examples
 
@@ -102,23 +121,37 @@ fields:
 ```java
 import com.isowire.iso.ISOMessage;
 import com.isowire.iso.ISORequestListener;
+import com.isowire.iso.packager.ISOException;
+import com.isowire.iso.packager.ISOPackagerParseException;
+import com.isowire.iso.packager.ISOMessageProcessException;
 
 public class PaymentProcessor implements ISORequestListener {
-   @Override
-   public ISOMessage process(ISOMessage request) {
-      ISOMessage response = new ISOMessage();
-      response.setMTI(request.getMTI().substring(0, 2) + "10");
+    @Override
+    public ISOMessage processRequest(ISOMessage request) {
+        // Automatically converts request MTI to response MTI (e.g. 0100 -> 0110)
+        ISOMessage response = request.createResponse();
 
-      // Copy essential fields
-      if (request.hasField(2)) response.set(2, request.get(2));
-      if (request.hasField(3)) response.set(3, request.get(3));
-      if (request.hasField(4)) response.set(4, request.get(4));
+        // Or selectively copy specific fields from request:
+        // ISOMessage response = request.createResponse(2, 3, 4, 11, 41);
 
-      // Set response code
-      response.set(39, "00"); // Approved
+        // Set response code
+        response.set(39, "00"); // Approved
 
-      return response;
-   }
+        return response;
+    }
+
+    @Override
+    public ISOMessage processError(String clientAddress, ISOException cause) {
+        if (cause instanceof ISOPackagerParseException parseException) {
+            // Access raw bytes or partial message if available
+            byte[] raw = parseException.getRawData();
+            ISOMessage partial = parseException.getPartialMessage();
+        } else if (cause instanceof ISOMessageProcessException processException) {
+            // Access request that failed during processing
+            ISOMessage failedMsg = processException.getISOMessage();
+        }
+        return null; // Return response message or null to close connection
+    }
 }
 ```
 
@@ -127,43 +160,41 @@ public class PaymentProcessor implements ISORequestListener {
 ```java
 import com.isowire.iso.ISOMessage;
 import com.isowire.iso.channel.ASCII4ISOChannel;
-import com.isowire.iso.packager.ISODefaultPackager;
 import com.isowire.iso.channel.TCPTransportChannel;
+import com.isowire.iso.packager.ISODefaultPackager;
+import com.isowire.iso.packager.ISOException;
 
-// Create channel
-ASCII4ISOChannel channel = new ASCII4ISOChannel(new ISODefaultPackager(), new TCPTransportChannel("payment-host", 9999));
+public class SampleClient {
+    public static void main(String[] args) throws ISOException {
+        // Create channel
+        ASCII4ISOChannel channel = new ASCII4ISOChannel(
+                new ISODefaultPackager(),
+                new TCPTransportChannel("localhost", 9999)
+        );
+        channel.setHeader("6000000000");
 
-// Connect
-channel.
-
-        connect();
+        // Connect
+        channel.connect();
 
         // Create request
         ISOMessage request = new ISOMessage();
-request.
-
-        setMTI("0100");           // Authorization Request
-request.
-
-        set(2,"1234567890123456"); // PAN
-request.
-
-        set(4,"000000001000");    // Amount ($10.00)
-request.
-
-        set(11,"000001");         // STAN
+        request.setMTI("0100");             // Authorization Request
+        request.set(2, "1234567890123456"); // PAN (LLCHAR)
+        request.set(4, "000000001000");     // Amount ($10.00)
+        request.set(11, "000001");          // STAN
+        request.set(41, "TERM001");         // Terminal ID
 
         // Send and receive response
         ISOMessage response = channel.sendAndWait(request, 30000);
 
-System.out.
+        System.out.println("Response MTI: " + response.getMTI());
+        System.out.println("Approval code (Field 39): " + response.get(39));
+        System.out.println("Present field numbers: " + response.getFieldSet());
 
-        println("Response: "+response.get(39)); // Approval code
-
-// Disconnect
-        channel.
-
-        disconnect();
+        // Disconnect
+        channel.disconnect();
+    }
+}
 ```
 
 ### Creating ISO8583 Messages
@@ -210,13 +241,16 @@ msg.set(49, "840");               // Currency Code (USD)
 
 ### Field Types
 
-- **NUMERIC** (com.isowire.iso.NUMERIC): Fixed-length numeric fields (auto left-zero padded)
-- **CHAR** (com.isowire.iso.CHAR): Fixed-length alphanumeric fields (auto right-space padded)
-- **LLCHAR** (com.isowire.iso.LLCHAR): Variable-length fields with 2-digit length indicator (max 99 characters)
-- **LLLCHAR** (com.isowire.iso.LLLCHAR): Variable-length fields with 3-digit length indicator (max 999 characters)
-- **AMOUNT** (com.isowire.iso.AMOUNT): Fixed-length amount fields (typically 12 digits, auto left-zero padded)
-- **ASCII_BITMAP** (com.isowire.iso.ASCII_BITMAP): ASCII-formatted bitmap handling (automatic)
-- **BITMAP** (com.isowire.iso.BITMAP): Binary bitmap packager (8 or 16 bytes binary)
+- **NUMERIC** (`com.isowire.iso.NUMERIC`): Fixed-length numeric fields (auto left-zero padded)
+- **CHAR** (`com.isowire.iso.CHAR`): Fixed-length alphanumeric fields (auto right-space padded)
+- **LCHAR** (`com.isowire.iso.LCHAR`): Variable-length alphanumeric fields with 1-digit length indicator (max 9 characters)
+- **LLCHAR** (`com.isowire.iso.LLCHAR`): Variable-length alphanumeric fields with 2-digit length indicator (max 99 characters)
+- **LLLCHAR** (`com.isowire.iso.LLLCHAR`): Variable-length alphanumeric fields with 3-digit length indicator (max 999 characters)
+- **LLLLLCHAR** (`com.isowire.iso.LLLLLCHAR`): Variable-length alphanumeric fields with 5-digit length indicator (max 99,999 characters)
+- **AMOUNT** (`com.isowire.iso.AMOUNT`): Fixed-length amount fields (typically 12 digits, auto left-zero padded)
+- **SIGNED_AMOUNT** (`com.isowire.iso.SIGNED_AMOUNT`): Fixed-length signed amount with sign prefix ('D'/'C') and 2 decimal places (e.g., `D10.50` serialized as sign + zero-padded cents)
+- **ASCII_BITMAP** (`com.isowire.iso.ASCII_BITMAP`): ASCII-formatted bitmap handling (automatic)
+- **BITMAP** (`com.isowire.iso.BITMAP`): Binary bitmap packager (8 or 16 bytes binary)
 
 Note: Subfields are supported via the `subFields` configuration. Subfields are represented as nested ISOFieldConfig entries and use the same packager classes (e.g., NUMERIC, CHAR, LLCHAR). For custom encodings, implement an ISOFieldPackager and set the field's `type` to the packager's fully-qualified class name.
 
@@ -230,17 +264,30 @@ msg.set(4, "1000");    // Amount field (length 12)
 // On wire: "000000001000" (left-padded with zeros)
 ```
 
+**Signed Amount Fields (SIGNED_AMOUNT):**
+```java
+msg.set(4, "D10.50");  // Signed amount field (length 12)
+// On wire: "D00000001050" (sign + 11-digit zero-padded cents)
+```
+
 **Alphanumeric Fields (CHAR):**
 ```java
 msg.set(41, "TERM01");  // Terminal ID (length 8)
 // On wire: "TERM01  " (right-padded with spaces)
 ```
 
-**Variable Fields (LLCHAR, LLLCHAR):**
+**Variable Fields (LCHAR, LLCHAR, LLLCHAR, LLLLLCHAR):**
 ```java
 msg.set(2, "1234567890123456"); // PAN (LLCHAR, max 99)
 // On wire: "161234567890123456" (2-digit length + data, no padding)
 ```
+
+**Dynamic Length Validation:**
+The packager automatically calculates maximum length based on length indicator:
+- LVAR (1 digit) → max 9 characters
+- LLVAR (2 digits) → max 99 characters
+- LLLVAR (3 digits) → max 999 characters
+- LLLLLVAR (5 digits) → max 99,999 characters
 
 ### Field Configuration Options
 
@@ -267,7 +314,56 @@ msg.set(2, "1234567890123456"); // PAN (LLCHAR, max 99)
       description: "Custom subfield"
 ```
 
-**Note:** Padding is applied automatically based on field type - no explicit padding configuration needed.
+### Loading Configuration
+
+Field configurations can be loaded via `ISOFieldConfig.Loader`:
+
+```java
+// Default: Load iso8583-fields.yaml from classpath
+Map<Integer, ISOFieldConfig> configs = ISOFieldConfig.Loader.load();
+
+// Load specific classpath resource
+Map<Integer, ISOFieldConfig> configs = ISOFieldConfig.Loader.load("my-fields.yaml");
+
+// Load from filesystem path
+Map<Integer, ISOFieldConfig> configs = ISOFieldConfig.Loader.loadFromFile("/etc/iso/fields.yaml");
+
+// Pass to packager
+ISODefaultPackager packager = new ISODefaultPackager(configs);
+```
+
+## Message Handling & Field Inspection
+
+```java
+// Automatic MTI response conversion (e.g. 0100 -> 0110, 0200 -> 0210)
+ISOMessage fullResponse = request.createResponse();
+
+// Create response copying only specific fields
+ISOMessage partialResponse = request.createResponse(2, 3, 4, 11, 41);
+
+// Inspect populated fields
+Set<Integer> fieldSet = request.getFieldSet(); // Set<Integer> of active field IDs
+int[] fieldNumbers = request.getFieldNumbers();
+```
+
+## Error Handling
+
+Implement `ISORequestListener.processError` to handle decoding/unpacking and message processing errors:
+
+```java
+@Override
+public ISOMessage processError(String clientAddress, ISOException cause) {
+    if (cause instanceof ISOPackagerParseException parseException) {
+        // Parsing failed: access raw bytes and partial message
+        byte[] rawData = parseException.getRawData();
+        ISOMessage partial = parseException.getPartialMessage();
+    } else if (cause instanceof ISOMessageProcessException processException) {
+        // Request failed during listener processing
+        ISOMessage request = processException.getISOMessage();
+    }
+    return null; // Return response or null to disconnect client
+}
+```
 
 ## Customization
 
@@ -286,8 +382,12 @@ Edit `src/main/resources/iso8583-fields.yaml`:
 ### Create Custom Channel
 
 ```java
-import channel.com.isowire.iso.BaseISOChannel;
-import packager.com.isowire.iso.ISOException;
+import com.isowire.iso.channel.BaseISOChannel;
+import com.isowire.iso.packager.ISOException;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 public class SSLChannel extends BaseISOChannel {
 
@@ -295,7 +395,7 @@ public class SSLChannel extends BaseISOChannel {
    public void connect() throws ISOException {
       // Implement SSL/TLS connection logic
       try {
-         SSLSocketFactory factory = SSLContext.getDefault().getSSLSocketFactory();
+         SSLSocketFactory factory = SSLContext.getDefault().getSocketFactory();
          SSLSocket socket = (SSLSocket) factory.createSocket(host, port);
          // Configure and set socket
       } catch (Exception e) {
@@ -308,23 +408,26 @@ public class SSLChannel extends BaseISOChannel {
 ### Custom Field Packager
 
 ```java
-import packager.com.isowire.iso.ISOFieldPackager;
+import com.isowire.iso.ISOFieldConfig;
+import com.isowire.iso.LLCHAR;
+import com.isowire.iso.packager.ISOException;
+
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 
 public class ENCRYPTED extends LLCHAR {
     
     @Override
-    public void pack(DataOutputStream dos, ISOFieldConfig config, String value) 
-            throws IOException, ISOException {
-        // Encrypt value before packing
+    public byte[] serialize(String value, ISOFieldConfig config) {
         String encrypted = encrypt(value);
-        super.pack(dos, config, encrypted);
+        return super.serialize(encrypted, config);
     }
     
     @Override
-    public String unpack(ByteBuffer buffer, ISOFieldConfig config) 
-            throws ISOException {
-        String encrypted = super.unpack(buffer, config);
-        return decrypt(encrypted);
+    public String deserialize(byte[] value, ISOFieldConfig config) {
+        String raw = super.deserialize(value, config);
+        return decrypt(raw);
     }
 }
 ```
@@ -358,10 +461,10 @@ IsoWire uses standard ISO8583 message format:
 ./mvnw clean package
 
 # Run server
-./mvnw exec:java -Dexec.mainClass="com.isowire.example.SampleIsoWireServer" -Dexec.args="9999 10"
+./mvnw -pl isowire-examples exec:java@run-server -Dexec.args="9999 10 ASCII4"
 
 # Run client
-./mvnw exec:java -Dexec.mainClass="com.isowire.example.SampleIsoWireClient" -Dexec.args="localhost 9999"
+./mvnw -pl isowire-examples exec:java@run-client -Dexec.args="localhost 9999 ASCII4"
 ```
 
 ### Using Shell Scripts
@@ -387,11 +490,10 @@ mvn clean compile
 mvn clean package
 
 # Run server
-mvn exec:java -Dexec.mainClass="com.isowire.example.SampleIsoWireServer" -Dexec.args="9999 10"
+mvn -pl isowire-examples exec:java@run-server -Dexec.args="9999 10 ASCII4"
 
 # Run client
-mvn exec:java -Dexec.mainClass="com.isowire.example.SampleIsoWireClient" -Dexec.args="localhost 9999"
-```
+mvn -pl isowire-examples exec:java@run-client -Dexec.args="localhost 9999 ASCII4"
 ```
 
 ## Troubleshooting
@@ -437,7 +539,7 @@ telnet localhost 9999
 
 ## Performance Tips
 
-1. **Virtual Threads**: Java 25 virtual threads handle high concurrency automatically
+1. **Virtual Threads**: Java 21 virtual threads handle high concurrency automatically
    ```java
    ISOServer server = new ISOServer(9999); // virtual threads scale automatically
    ```
@@ -537,13 +639,19 @@ public class IsoWireConfig {
 ### Dependency Injection
 
 ```java
+import com.isowire.iso.ISOMessage;
+import com.isowire.iso.channel.ASCII4ISOChannel;
+import com.isowire.iso.packager.ISOException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
 @Service
 public class PaymentService {
     
-    private final ASCIIISOChannel channel;
+    private final ASCII4ISOChannel channel;
     
     @Autowired
-    public PaymentService(ASCIIISOChannel channel) {
+    public PaymentService(ASCII4ISOChannel channel) {
         this.channel = channel;
     }
     
@@ -556,6 +664,6 @@ public class PaymentService {
 ## Next Steps
 
 - Explore `src/main/resources/iso8583-fields.yaml` for all 120+ pre-configured fields
-- Review `isowire-examples/src/main/java/com/isowire/example/SampleIsoWireServerLauncher.java` for server setup
+- Review `isowire-examples/src/main/java/com/isowire/example/SampleIsoWireServer.java` for server setup
 - Check `isowire-examples/src/main/java/com/isowire/example/SampleIsoWireClient.java` for client implementation
 - See `README.md` for comprehensive documentation
