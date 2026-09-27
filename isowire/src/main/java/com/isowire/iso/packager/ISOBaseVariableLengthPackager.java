@@ -21,9 +21,9 @@ public abstract class ISOBaseVariableLengthPackager<T>  extends ISOBasePackager<
 
     @Override
     public int decodeLength(ByteBuffer buffer, int byteSize) {
-        byte[] lengthBytes = new byte[byteSize];
-        buffer.get(lengthBytes);
-        return Integer.parseInt(new String(lengthBytes, StandardCharsets.US_ASCII));
+            byte[] lengthBytes = new byte[byteSize];
+            buffer.get(lengthBytes);
+            return Integer.parseInt(new String(lengthBytes, StandardCharsets.US_ASCII));
     }
 
     @Override
@@ -54,27 +54,31 @@ public abstract class ISOBaseVariableLengthPackager<T>  extends ISOBasePackager<
 
     @Override
     public void unpack(ISODataElement message, ByteBuffer buffer, ISOFieldConfig config) throws ISOException {
-        int length = decodeLength(buffer, LENGTH_INDICATOR_SIZE);
+        try {
+            int length = decodeLength(buffer, LENGTH_INDICATOR_SIZE);
 
-        if (length < 0 || length > MAX_LENGTH) {
-            throw new ISOException("Invalid variable length: " + LENGTH_INDICATOR_SIZE);
-        }
+            if (length < 0 || length > MAX_LENGTH) {
+                throw new ISOException("Invalid variable length: " + LENGTH_INDICATOR_SIZE);
+            }
 
-        if (buffer.remaining() < length) {
-            throw new ISOException("Not enough bytes for field " + config.getId() + ": need " + length + ", have " + buffer.remaining());
-        }
+            if (buffer.remaining() < length) {
+                throw new ISOException("Not enough bytes for field " + config.getId() + ": need " + length + ", have " + buffer.remaining());
+            }
 
-        if (config.hasSubFields()) {
-            int startPos = buffer.position();
-            ByteBuffer fieldBuf = buffer.slice();
-            fieldBuf.limit(length);
-            unpackSubfields(message, fieldBuf, config);
-            // Advance the original buffer by the field length
-            buffer.position(startPos + length);
-        } else {
-            byte[] data = new byte[length];
-            buffer.get(data);
-            message.set(config.getId(), deserialize(data, config));
+            if (config.hasSubFields()) {
+                int startPos = buffer.position();
+                ByteBuffer fieldBuf = buffer.slice();
+                fieldBuf.limit(length);
+                unpackSubfields(message, fieldBuf, config);
+                // Advance the original buffer by the field length
+                buffer.position(startPos + length);
+            } else {
+                byte[] data = new byte[length];
+                buffer.get(data);
+                message.set(config.getId(), deserialize(data, config));
+            }
+        } catch (Exception ex) {
+            throw new ISOException("Failed to unpack filed: " + config.getId(), ex);
         }
     }
 

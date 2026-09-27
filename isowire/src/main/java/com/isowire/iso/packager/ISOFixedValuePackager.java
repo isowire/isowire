@@ -32,13 +32,17 @@ public abstract class ISOFixedValuePackager<T> extends ISOBasePackager<T> {
 
     @Override
     public void unpack(ISODataElement message, ByteBuffer buffer, ISOFieldConfig config) throws ISOException {
-        if(config.hasSubFields()) {
-            unpackSubfields(message, buffer, config);
-        } else {
-            byte[] data = new byte[config.getLength()];
-            buffer.get(data);
+        try {
+            if (config.hasSubFields()) {
+                unpackSubfields(message, buffer, config);
+            } else {
+                byte[] data = new byte[config.getLength()];
+                buffer.get(data);
 
-            message.set(config.getId(), deserialize(data, config));
+                message.set(config.getId(), deserialize(data, config));
+            }
+        } catch (Exception ex) {
+            throw new ISOException("Failed to unpack fixed value filed: "+config.getId(), ex);
         }
     }
 }
