@@ -14,8 +14,6 @@ public record ISOFieldConfig(
     String type,
     int length,
     String description,
-    PaddingConfig padding,
-    ValidationConfig validation,
     String format,
     Integer scale,
     List<ISOFieldConfig> subFields,
@@ -28,27 +26,6 @@ public record ISOFieldConfig(
     private static final Map<ISOFieldConfig, Object> VALUE_MAP = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<ISOFieldConfig, ISOFieldPackager> PACKAGER_MAP = Collections.synchronizedMap(new WeakHashMap<>());
 
-    /**
-     * Padding configuration for field formatting.
-     */
-    public static record PaddingConfig(String align, String padChar) {
-        public PaddingConfig {
-            if (align != null && !align.equals("left") && !align.equals("right")) {
-                throw new IllegalArgumentException("Align must be 'left' or 'right'");
-            }
-        }
-    }
-
-    /**
-     * Validation configuration for field validation rules.
-     */
-    public static record ValidationConfig(String pattern, Boolean luhn, Boolean required) {
-        public ValidationConfig {
-            if (pattern != null && pattern.isEmpty()) {
-                throw new IllegalArgumentException("Pattern cannot be empty");
-            }
-        }
-    }
 
     // Builder for creating immutable instances
     public static Builder builder() { return new Builder(); }
@@ -59,8 +36,6 @@ public record ISOFieldConfig(
         private String type;
         private int length;
         private String description;
-        private PaddingConfig padding;
-        private ValidationConfig validation;
         private String format;
         private Integer scale;
         private List<ISOFieldConfig> subFields;
@@ -72,8 +47,6 @@ public record ISOFieldConfig(
         public Builder type(String type) { this.type = type; return this; }
         public Builder length(int length) { this.length = length; return this; }
         public Builder description(String description) { this.description = description; return this; }
-        public Builder padding(PaddingConfig padding) { this.padding = padding; return this; }
-        public Builder validation(ValidationConfig validation) { this.validation = validation; return this; }
         public Builder format(String format) { this.format = format; return this; }
         public Builder scale(Integer scale) { this.scale = scale; return this; }
         public Builder subFields(List<ISOFieldConfig> subFields) { this.subFields = subFields; return this; }
@@ -82,7 +55,7 @@ public record ISOFieldConfig(
 
         public ISOFieldConfig build() {
             List<ISOFieldConfig> sf = subFields == null ? Collections.<ISOFieldConfig>emptyList() : List.copyOf(subFields);
-            return new ISOFieldConfig(id, name, type, length, description, padding, validation, format, scale, sf, isSubField, hasSubFields);
+            return new ISOFieldConfig(id, name, type, length, description, format, scale, sf, isSubField, hasSubFields);
         }
     }
 
@@ -92,8 +65,6 @@ public record ISOFieldConfig(
     public String getType() { return type; }
     public int getLength() { return length; }
     public String getDescription() { return description; }
-    public PaddingConfig getPadding() { return padding; }
-    public ValidationConfig getValidation() { return validation; }
     public String getFormat() { return format; }
     public Integer getScale() { return scale; }
     public List<ISOFieldConfig> getSubFields() { return subFields; }
@@ -109,8 +80,8 @@ public record ISOFieldConfig(
     @Override
     public String toString() {
         return String.format(
-            "FieldConfig{id=%d, name='%s', type='%s', length=%d, padding=%s, validation=%s, format='%s', scale=%s, description='%s'}",
-            id, name, type, length, padding, validation, format, scale, description
+            "FieldConfig{id=%d, name='%s', type='%s', length=%d, format='%s', scale=%s, description='%s'}",
+            id, name, type, length, format, scale, description
         );
     }
 
@@ -189,15 +160,6 @@ public record ISOFieldConfig(
                     var lengthObj = fieldData.get("length");
                     if (lengthObj instanceof Number ln) builder.length(ln.intValue());
 
-                    // Load padding configuration
-                    var paddingObj = fieldData.get("padding");
-                    if (paddingObj instanceof Map<?, ?> paddingRaw) {
-                        @SuppressWarnings("unchecked")
-                        var paddingData = (Map<String, Object>) paddingRaw;
-                        var align = paddingData.get("align") instanceof String ? (String) paddingData.get("align") : null;
-                        var padChar = paddingData.get("padChar") instanceof String ? (String) paddingData.get("padChar") : null;
-                        builder.padding(new PaddingConfig(align, padChar));
-                    }
 
                     // Load subfield definitions
                     var subFieldsObj = fieldData.get("subFields");
@@ -226,14 +188,6 @@ public record ISOFieldConfig(
                             var sfDesc = sfData.get("description");
                             if (sfDesc instanceof String sdesc) sfBuilder.description(sdesc);
 
-                            var sfPadding = sfData.get("padding");
-                            if (sfPadding instanceof Map<?, ?> spRaw) {
-                                @SuppressWarnings("unchecked")
-                                var spData = (Map<String, Object>) spRaw;
-                                var align = spData.get("align") instanceof String ? (String) spData.get("align") : null;
-                                var padChar = spData.get("padChar") instanceof String ? (String) spData.get("padChar") : null;
-                                sfBuilder.padding(new PaddingConfig(align, padChar));
-                            }
 
                             sfBuilder.isSubField(true);
 
