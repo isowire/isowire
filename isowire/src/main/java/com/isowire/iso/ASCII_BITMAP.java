@@ -14,7 +14,8 @@ public final class ASCII_BITMAP extends BITMAP {
     public void pack(DataOutputStream dos, ISOFieldConfig config, Object value) throws IOException, ISOException {
         ByteArrayOutputStream ados = new ByteArrayOutputStream();
         super.pack(new DataOutputStream(ados), config, value);
-        dos.write(toHexBytes(ados.toByteArray()));
+        byte[] hexBytes = toHexBytes(ados.toByteArray());
+        dos.write(hexBytes);
     }
 
     @Override
@@ -32,6 +33,7 @@ public final class ASCII_BITMAP extends BITMAP {
 
         if(!bitMap.hasField(1)) {
             ((ISOMessage) message).setBitmap(bitMap);
+            return;
         }
 
         if (buffer.remaining() < 6) {

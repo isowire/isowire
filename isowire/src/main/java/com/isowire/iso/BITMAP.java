@@ -6,6 +6,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.BitSet;
+import java.util.HexFormat;
 
 /**
  * BITMAP - ISO8583 Bitmap field packager
@@ -42,6 +43,7 @@ public class BITMAP extends ISOBitMapPackager {
 
         if(!bitMap.hasField(1)) {
             ((ISOMessage) message).setBitmap(bitMap);
+            return;
         }
 
         if (buffer.remaining() < 8) {
