@@ -1,5 +1,6 @@
 package com.isowire.iso;
 
+import com.isowire.iso.packager.ISOPackager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,14 +16,17 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
     private static final Logger logger = LoggerFactory.getLogger(ISOMessage.class);
     private static final int MAX_FIELDS = 128;
 
+    private final ISOPackager packager;
+
     private String mti;
     private ISOBitMap bitmap;
-
+    private byte[] rawData;
     private int maxField = 0;
 
-    public ISOMessage() {
+    public ISOMessage(ISOPackager packager) {
         super(new HashMap<>());
         this.bitmap = new ISOBitMap(MAX_FIELDS);
+        this.packager = packager;
     }
 
     public void setMTI(String mti) {
@@ -31,6 +35,14 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
 
     public String getMTI() {
         return mti;
+    }
+
+    public byte[] getRawData() {
+        return rawData;
+    }
+
+    public void setRawData(byte[] rawData) {
+        this.rawData = rawData;
     }
 
     public void set(int fieldNumber, Object value) {
@@ -75,6 +87,11 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
         return bitmap;
     }
 
+    @Override
+    public Object get(int fieldNumber) {
+        return super.get(fieldNumber);
+    }
+
     public void setBitmap(ISOBitMap bitmap) {
         this.bitmap = bitmap;
     }
@@ -117,7 +134,7 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
      * @return a new response message containing the specified fields
      */
     public ISOMessage createResponse(int... fieldsToCopy) {
-        ISOMessage response = new ISOMessage();
+        ISOMessage response = new ISOMessage(packager);
         response.setMTI(toResponseMTI(mti));
 
         if (fieldsToCopy != null) {
@@ -129,6 +146,10 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
         }
 
         return response;
+    }
+
+    public ISOPackager getPackager() {
+        return packager;
     }
 
     /**
@@ -147,7 +168,15 @@ public class ISOMessage extends ISODataElement implements Cloneable, Serializabl
             return null;
         }
 
-        return mti.substring(0, 2) + "10";
+        char messageFunction = mti.charAt(2);
+
+        if (messageFunction == '0' || messageFunction == '2') {
+            messageFunction++;
+        } else {
+            return null; // Prevents generating responses for things that are already responses
+        }
+
+        return mti.substring(0, 2) + messageFunction + mti.charAt(3);
     }
 
     @Override

@@ -41,6 +41,10 @@ public class ISODefaultPackager implements ISOPackager {
         logger.debug("Using provided field configurations: {} fields", fieldConfigs.size());
     }
 
+    public Map<Integer, ISOFieldConfig> getFieldConfigs() {
+        return fieldConfigs;
+    }
+
     @Override
     public byte[] pack(ISOMessage msg) throws ISOException {
         try {
@@ -77,13 +81,15 @@ public class ISODefaultPackager implements ISOPackager {
     @Override
     public ISOMessage unpack(byte[] data) throws ISOException {
         try {
-            ISOMessage msg = new ISOMessage();
-
             if (data.length < 4) {
                 throw new ISOException("Message too short");
             }
 
             ByteBuffer buffer = ByteBuffer.wrap(data);
+
+            ISOMessage msg = new ISOMessage(this);
+
+            msg.setRawData(data);
 
             byte[] mtiBytes = new byte[4];
             buffer.get(mtiBytes);
